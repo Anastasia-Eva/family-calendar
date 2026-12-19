@@ -55,42 +55,113 @@ function tint(node,id){
   node.style.setProperty('--t',colors[id]+'18')
 }
 function people(){return ['Все',...data.names]}
+let weekMode = matchMedia('(max-width:819px)').matches
+try { weekMode = JSON.parse(localStorage.getItem('plans-week')) ?? weekMode } catch {}
+function changeView(week){
+  weekMode=week
+  try { localStorage.setItem('plans-week',JSON.stringify(week)) } catch {}
+  render()
+}
+$('week').onclick=()=>changeView(true)
+$('monthView').onclick=()=>changeView(false)
+for(const b of $('quick').children)b.onclick=()=>{$('time').value=b.textContent.includes(':')?b.textContent:''}
+if(tg?.initData && tg.isVersionAtLeast('8.0')){
+  tg.checkHomeScreenStatus(status=>{ $('shortcut').hidden=!['unknown','missed'].includes(status) })
+  $('shortcut').onclick=()=>tg.addToHomeScreen()
+}
+if(tg?.initData && tg.isVersionAtLeast('6.1')){
+  tg.BackButton.onClick(()=>document.querySelector('dialog[open]')?.close())
+  for(const d of document.querySelectorAll('dialog')){
+    d.addEventListener('close',()=>tg.BackButton.hide())
+  }
+}
+function showSheet(id){
+  $(id).showModal()
+  $(id).scrollTop=0
+  if(tg?.initData && tg.isVersionAtLeast('6.1'))tg.BackButton.show()
+}
+function profileArt(id){
+  if(!id)return '<svg viewBox="0 0 48 48"><path d="M7 23 24 9l17 14-4 1v15H11V24Z" fill="#7055dd"/><path d="M24 33c-3-3-7-5-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4-4 6-7 9" fill="white"/></svg>'
+  const hair=['','#562f37','#54352d','#b46a36','#773b27'][id]
+  const style=['','M6 32Q1 3 24 4q19 0 18 28l3 10H3Z','M9 24Q4 6 19 6L18 3q24-2 21 21Z','M9 23Q3 13 14 9L11 6q14-5 23 1l4-1q6 8 1 17Z','M7 26Q3 5 24 5q20 0 17 21L39 37H9Z'][id]
+  const fringe=['','M9 24Q22 21 26 11Q29 19 39 22L37 10L20 7L10 15Z','M10 19Q20 21 29 13L38 20L33 9L15 10Z','M8 22L20 15L17 21L29 15L38 20L33 10H12Z','M8 21Q24 23 25 14Q31 22 40 21L35 11L24 8L11 13Z'][id]
+  return `<svg viewBox="0 0 48 48"><path fill="${hair}" d="${style}"/>
+  ${id===4?'<g fill="#773b27"><circle cx="7" cy="21" r="6"/><circle cx="41" cy="21" r="6"/></g>':''}
+  <path fill="${colors[id]}" d="M5 51Q9 35 24 35Q40 35 43 51"/>
+  <rect x="20" y="31" width="8" height="10" rx="4" fill="#f3b185"/>
+  <g fill="#ffd1a5"><circle cx="10" cy="26" r="3"/><circle cx="38" cy="26" r="3"/><rect x="10" y="10" width="28" height="28" rx="14"/></g>
+  <path fill="${hair}" d="${fringe}"/>
+  <g fill="#42272b"><ellipse cx="18" cy="25" rx="1.45" ry="1.9"/><ellipse cx="30" cy="25" rx="1.45" ry="1.9"/></g>
+  <path d="M21 31q3 3 6 0" fill="none" stroke="#a34f42" stroke-width="1.45"/>
+  <path d="M14 29h2m16 0h2" stroke="#f59b83" stroke-width="2.7"/></svg>`
+}
+function renderDates(filtered,date,year,month){
+  const grid=$('days')
+  grid.replaceChildren()
+  for(const [id,active] of [['week',weekMode],['monthView',!weekMode]]){
+    $(id).classList.toggle('active',active)
+    $(id).setAttribute('aria-pressed',active)
+  }
+  for(const name of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']) element(grid,'span',name)
+  const offset=(new Date(year,month,1).getDay()+6)%7
+  if(!weekMode)for(let n=0;n<offset;n++) element(grid,'div','')
+  const start=weekMode?date.getDate()-(date.getDay()+6)%7:1
+  const end=weekMode?start+6:new Date(year,month+1,0).getDate()
+  for(let n=start;n<=end;n++){
+    const d=new Date(year,month,n,12)
+    if(d.getFullYear()<1900||d.getFullYear()>9999){element(grid,'div','');continue}
+    const day=localDate(d)
+    const b=button(grid,d.getDate(),()=>{selected=day;render()},day===selected?'active':day===now()?'today':'')
+    b.setAttribute('aria-label',format(day,{weekday:'long',day:'numeric',month:'long'}))
+    b.setAttribute('aria-pressed',day===selected)
+    const dots=element(b,'i','')
+    const ids=new Set(filtered.filter(e=>occurs(e,day)).map(e=>e.person))
+    for(const id of ids) tint(element(dots,'b',''),id)
+  }
+}
+let swipe
+$('days').addEventListener('touchstart',e=>{swipe=e.touches[0]},{passive:true})
+$('days').addEventListener('touchend',e=>{
+  if(!swipe)return
+  const dx=e.changedTouches[0].clientX-swipe.clientX
+  const dy=e.changedTouches[0].clientY-swipe.clientY
+  if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.6)move(dx<0?1:-1)
+  swipe=null
+},{passive:true})
+
 function render(){
   $('profiles').replaceChildren()
   people().forEach((name,id)=>{
-    const b=button($('profiles'),name,()=>{person=id;render()},id===person?'active':'')
-    const avatar=element(b,'span',id?Array.from(name)[0].toUpperCase():'✦','avatar')
+    const b=button($('profiles'),name,()=>{person=id;category=0;$('filters').scrollLeft=0;render()},id===person?'active':'')
+    tint(b,id)
+    b.setAttribute('aria-pressed',id===person)
+    const avatar=element(b,'span','','avatar')
+    avatar.innerHTML=profileArt(id)
     tint(avatar,id)
     b.prepend(avatar)
   })
+  const scroll=$('filters').scrollLeft
   $('filters').replaceChildren()
   if(person!==eva && extra(category) || person===eva && category===3)category=0
   const filters=person===eva?[0,6,7,2,4,5,1]:[0,1,2,3,4,5]
   for(const id of filters){
     button($('filters'),types[id],()=>{category=id;render()},id===category?'active':'')
   }
+  $('filters').scrollLeft=scroll
   const filtered=data.events.filter(e=>(!person || !e.person || person===e.person) && (!category || category===e.category || (category===3 && extra(e.category))))
   const date=asDate(selected), year=date.getFullYear(), month=date.getMonth()
   $('month').textContent=cap(format(selected,{month:'long'}))+' '+year
-  $('dateTitle').textContent=cap(format(selected,{weekday:'short',day:'numeric',month:'long'}))
-  const grid=$('days')
-  grid.replaceChildren()
-  for(const name of ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']) element(grid,'span',name)
-  for(let n=0;n<(new Date(year,month,1).getDay()+6)%7;n++) element(grid,'div','')
-  for(let n=1;n<=new Date(year,month+1,0).getDate();n++){
-    const day=localDate(new Date(year,month,n))
-    const b=button(grid,n,()=>{selected=day;render()},day===selected?'active':day===now()?'today':'')
-    const dots=element(b,'i','')
-    const ids=new Set(filtered.filter(e=>occurs(e,day)).map(e=>e.person))
-    for(const id of ids) tint(element(dots,'b',''),id)
-  }
+  $('dateTitle').textContent=(selected===now()?'Сегодня, ':cap(format(selected,{weekday:'short'}))+', ')+format(selected,{day:'numeric',month:'long'})
+  renderDates(filtered,date,year,month)
   const events=filtered.filter(e=>occurs(e,selected)).sort((a,b)=>a.time.localeCompare(b.time))
+  $('count').textContent=events.length?'Готово '+events.filter(e=>e.done.includes(selected)).length+' из '+events.length:''
   const list=$('list')
   list.replaceChildren()
   if(!events.length){
     const blank=element(list,'div','','panel empty')
-    element(blank,'h2','Нет записей')
-    element(blank,'small',category||person?'Попробуйте другой фильтр или добавьте запись.':'Добавьте задачу, занятие или мероприятие.')
+    blank.append($('art').content.cloneNode(true))
+    element(blank,'h2',category?'Записей не найдено':'День свободен')
+    element(blank,'small',category?'Выберите другую категорию или добавьте запись.':'Пока планов нет. Можно немного отдохнуть.')
   }
   for(const e of events){
     const done=e.done.includes(selected)
@@ -101,7 +172,7 @@ function render(){
     element(edit,'strong',e.title)
     element(edit,'small',[e.person?people()[e.person]:'Вся семья',types[e.category],e.repeat===7?'еженедельно':e.repeat?'ежедневно':''].filter(Boolean).join(' · '))
     if(e.note) element(edit,'small',e.note)
-    const check=button(row,done?'✓':'',()=>{
+    const check=button(row,'',()=>{
       const dates=done?e.done.filter(d=>d!==selected):[...e.done,selected]
       save({...data,events:data.events.map(item=>item===e?{...e,done:dates}:item)})
     },'check')
@@ -110,7 +181,8 @@ function render(){
 }
 function move(delta){
   const d=asDate(selected)
-  d.setMonth(d.getMonth()+delta,1)
+  if(weekMode)d.setDate(d.getDate()+delta*7)
+  else d.setMonth(d.getMonth()+delta,1)
   if(d.getFullYear()<1900||d.getFullYear()>9999)return
   selected=localDate(d)
   render()
@@ -137,7 +209,7 @@ function openEditor(e){
   setCategories(values.category)
   $('series').hidden=!e?.repeat
   $('remove').hidden=!e
-  $('editor').showModal()
+  showSheet('editor')
 }
 $('eventForm').onsubmit=event=>{
   event.preventDefault()
@@ -166,7 +238,7 @@ $('settings').onclick=()=>{
     field.required=true
     field.pattern='.*\\S.*'
   })
-  $('family').showModal()
+  showSheet('family')
 }
 $('familyForm').onsubmit=event=>{
   event.preventDefault()

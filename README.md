@@ -6,7 +6,7 @@ Telegram Mini App для одного организатора. Откройте
 
 ## Публикация
 
-1. Разместите index.html и app.js в корне ветки main репозитория GitHub. Не добавляйте резервные копии или токены.
+1. Разместите index.html, style.css и app.js в корне ветки main репозитория GitHub. Не добавляйте резервные копии или токены.
 2. В Settings → Pages выберите Deploy from a branch, main и /(root). Сохраните настройки и дождитесь появления ссылки на сайт. [Инструкция GitHub](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 3. Откройте [BotFather](https://t.me/BotFather). Выберите своего бота или создайте его через /newbot. Через /setmenubutton задайте HTTPS-адрес опубликованного сайта и название «Наши планы». [Документация Telegram](https://core.telegram.org/bots/webapps#launching-mini-apps-from-the-menu-button)
 4. Откройте меню бота, добавьте тестовую запись и проверьте её после повторного запуска.
