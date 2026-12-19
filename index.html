@@ -3,13 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Наши планы</title>
-<script>if(location.protocol==='https:') document.write('<script src="https://telegram.org/js/telegram-web-app.js?65"><\/script>')</script>
+<script>window.planLink=new URLSearchParams(location.hash.slice(1)).get("plan");if(location.protocol==='https:') document.write('<script src="https://telegram.org/js/telegram-web-app.js?65"><\/script>')</script>
 <meta name="theme-color" content="#f6f5fc">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head><body>
 <main>
 <header class="between">
-<div class="row"><svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="14" fill="#6850e7"/><g stroke="white" fill="none" stroke-width="2.1" stroke-linecap="round"><rect x="9" y="11" width="24" height="22" rx="5"/><path d="M15 8v6m12-6v6"/></g><path fill="white" d="M21 29c-2-2-7-5-7-8a3.8 3.8 0 0 1 7-2 3.8 3.8 0 0 1 7 2c0 3-5 6-7 8"/></svg><h1>Наши планы</h1></div>
+<div class="row"><svg class="logo" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="14" fill="#6850e7"/><g stroke="white" fill="none" stroke-width="2.1" stroke-linecap="round"><rect x="9" y="11" width="24" height="22" rx="5"/><path d="M15 8v6m12-6v6"/></g><path fill="white" d="M21 29c-2-2-7-5-7-8a3.8 3.8 0 0 1 7-2 3.8 3.8 0 0 1 7 2c0 3-5 6-7 8"/></svg><div><h1>Наши планы</h1><button id="sync" aria-live="polite" title="Статус синхронизации">Загрузка…</button></div></div>
 <button id="settings" aria-label="Моя семья и настройки"><svg viewBox="0 0 24 24"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg></button>
 </header>
 <nav id="profiles" aria-label="Члены семьи"></nav>
@@ -65,5 +65,4 @@
 <div class="between"><h2>Моя семья</h2><button type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button></div>
 <p>Первое расписание — ваше.</p>
 <button id="shortcut" hidden type="button" class="link">Добавить на главный экран</button><div id="names"></div><button class="primary">Сохранить</button></form><div class="between"><button class="link" id="backup">Скачать копию</button><button class="link" id="restore">Загрузить копию</button></div><input hidden type="file" style="display:none" id="upload" accept=".json"><p id="info">Записи хранятся на этом устройстве. Для переноса используйте копию.</p><p>Копия содержит личные данные. Храните её в безопасном месте.</p></dialog>
-<script src="app.js?v=3"></script></body></html>
-
+<script src="sync.js?v=4"></script><script src="app.js?v=4"></script></body></html>

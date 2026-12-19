@@ -29,14 +29,111 @@ function migrate(calendar){
 }
 let data = {version:2,names:defaults,events:[]}
 let person=0, category=0, selected=now(), editing=null
-try { data = migrate(JSON.parse(localStorage.getItem(key)) || data) }
-catch { $('info').textContent='Хранилище недоступно. Проверьте настройки браузера.' }
-function save(next){
-  try { localStorage.setItem(key,JSON.stringify(next)) }
-  catch { alert('Не удалось сохранить данные. Проверьте свободное место и доступ к хранилищу.'); return false }
+const inTelegram=!!(tg?.initData && tg.initDataUnsafe?.user?.id)
+const cloud=inTelegram && tg.isVersionAtLeast('6.9') && tg.CloudStorage && typeof FamilySync!=='undefined'
+  ? FamilySync.storage(tg.CloudStorage):null
+let state,blocked=false,busy=false,pending=false,refreshTimer,failures=0
+function syncStatus(text,kind=''){
+  $('sync').textContent=text
+  $('sync').dataset.kind=kind
+}
+function calendar(records){
+  const next=FamilySync.view(records,defaults,occurs)
+  if(!validBackup(next))throw Error('format')
+  return next
+}
+function commit(candidate){
+  const next=calendar(candidate.records)
+  localStorage.setItem(key,JSON.stringify({...next,sync:candidate}))
+  state=candidate
   data=next
+}
+try {
+  const local=migrate(JSON.parse(localStorage.getItem(key)) || data)
+  if(!validBackup(local))throw Error('format')
+  data={version:2,names:local.names,events:local.events}
+  if(cloud){
+    commit(local.sync || FamilySync.create(data,defaults))
+    $('info').textContent='Календарь синхронизируется через Telegram в вашем аккаунте. Нажмите на статус под заголовком, чтобы обновить его вручную.'
+  }else if(local.sync){
+    state=local.sync
+  }
+}catch{
+  blocked=true
+  $('info').textContent='Не удалось открыть хранилище. Данные не перезаписаны.'
+}
+function save(next){
+  if(blocked){alert($('info').textContent);return false}
+  try {
+    if(state)commit(FamilySync.update(state,data,next))
+    else{
+      localStorage.setItem(key,JSON.stringify(next))
+      data=next
+    }
+  }catch{alert('Не удалось сохранить данные. Проверьте свободное место и доступ к хранилищу.');return false}
   render()
+  if(cloud){
+    syncStatus('Синхронизация…','busy')
+    syncNow()
+  }
   return true
+}
+async function syncNow(){
+  if(!cloud || blocked)return
+  clearTimeout(refreshTimer)
+  if(busy){pending=true;return}
+  if(navigator.onLine===false){
+    syncStatus('Нет сети · сохранено на устройстве','warn')
+    return
+  }
+  busy=true
+  try{
+    const remote=await cloud.pull(state)
+    // An edit may have been saved while Telegram was returning its data.
+    const merged=FamilySync.merge(state.records,remote.records)
+    if(merged!==state.records){
+      if(document.querySelector('dialog[open]')){
+        syncStatus('Обновим после закрытия формы','busy')
+        return
+      }
+      commit({...state,records:merged})
+      render()
+    }
+    const snapshot=state
+    await cloud.push(snapshot,remote)
+    failures=0
+    if(state===snapshot)syncStatus('Синхронизировано','ok')
+    else pending=true
+  }catch(err){
+    failures++
+    syncStatus(err.message==='limit'?'Облако заполнено · сохранено здесь':
+      err.message==='format'?'Проверьте данные · сохранено здесь':'Сохранено здесь · повторить синхронизацию','warn')
+  }finally{
+    busy=false
+    const delay=pending?150:Math.min(120000,15000*2**Math.min(failures,3))
+    pending=false
+    if(!document.hidden)refreshTimer=setTimeout(syncNow,delay)
+  }
+}
+function startSync(){
+  if(blocked){syncStatus('Хранилище недоступно','warn');return}
+  if(!cloud){
+    $('sync').disabled=true
+    syncStatus(tg?.initData?'Только на устройстве · обновите Telegram':'Только на этом устройстве')
+    return
+  }
+  syncStatus('Синхронизация…','busy')
+  $('sync').onclick=()=>{syncStatus('Синхронизация…','busy');syncNow()}
+  window.addEventListener('online',syncNow)
+  window.addEventListener('offline',()=>syncStatus('Нет сети · сохранено на устройстве','warn'))
+  window.addEventListener('pageshow',e=>{if(e.persisted)syncNow()})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)clearTimeout(refreshTimer)
+    else syncNow()
+  })
+  document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{if(!busy)syncNow()}))
+  if(tg.isVersionAtLeast('8.0'))tg.onEvent('activated',syncNow)
+  syncNow()
 }
 function element(parent,tag,text,cls=''){
   const node=document.createElement(tag)
@@ -216,6 +313,7 @@ $('eventForm').onsubmit=event=>{
   const e={title:$('title').value.trim(),date:$('date').value,time:$('time').value,
     person:+$('person').value,category:+$('category').value,repeat:+$('repeat').value,
     note:$('note').value.trim(),done:editing?.done||[]}
+  if(editing?.id)e.id=editing.id
   e.done=e.done.filter(d=>occurs(e,d))
   const events=editing?data.events.map(item=>item===editing?e:item):[...data.events,e]
   if(!save({...data,events}))return
@@ -272,7 +370,32 @@ $('upload').onchange=async event=>{
   try{
     const copy=JSON.parse(await file.text())
     if(!validBackup(copy))throw Error()
-    if(confirm('Заменить текущий календарь данными из копии? Записей в копии — '+copy.events.length)
-      && save(migrate(copy))) $('family').close()
+    if(confirm('Заменить текущий календарь данными из копии на всех синхронизированных устройствах? Записей в копии — '+copy.events.length)
+      && save(migrate({version:copy.version,names:copy.names,events:copy.events}))) $('family').close()
   }catch{alert('Не удалось прочитать копию календаря.')}
 }
+startSync()
+
+
+// Chat links contain a draft in the URL fragment. Never save a draft on open.
+function openPlan(encoded){
+  if(!encoded || !inTelegram || encoded.length>2500)return
+  const raw=atob(encoded.replace(/-/g,'+').replace(/_/g,'/'))
+  const plan=JSON.parse(new TextDecoder().decode(Uint8Array.from(raw,c=>c.charCodeAt(0))))
+  const draft={title:plan.title||'Запись',date:plan.date,time:plan.time||'',person:plan.person,
+    category:plan.category||5,repeat:plan.repeat||0,note:'',done:[]}
+  if(!validBackup({names:data.names,events:[draft]}))return
+  selected=draft.date
+  person=draft.person
+  category=0
+  render()
+  if(plan.action==='add'){
+    openEditor()
+    $('title').value=plan.title||''
+    $('time').value=draft.time
+    $('person').value=draft.person||1
+    $('repeat').value=draft.repeat
+    setCategories(draft.category)
+  }
+}
+try{openPlan(window.planLink)}catch{ /* Ignore incomplete chat links. */ }
