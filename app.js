@@ -4,7 +4,7 @@ const tg = window.Telegram?.WebApp
 tg?.ready()
 tg?.expand()
 const key = 'family-plans-v1-' + (tg?.initDataUnsafe?.user?.id || 'local')
-const types = ['Все', 'Работа', 'Дом', 'Занятия', 'Мероприятия', 'Задачи']
+const types = ['Все', 'Работа', 'Дом', 'Занятия', 'Мероприятия', 'Задачи', 'Школа', 'Дополнительные занятия']
 const colors = ['#5947dc','#117467','#b34b21','#3467c4','#ac397c']
 const pad = n => String(n).padStart(2,'0')
 const localDate = d => [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
@@ -16,9 +16,20 @@ function occurs(e, date){
   const days = (Date.parse(date)-Date.parse(e.date))/86400000
   return days===0 || (days>0 && e.repeat>0 && days%e.repeat===0)
 }
-let data = {names:['Я','Взрослый','Ребёнок 1','Ребёнок 2'],events:[]}
+const defaults=['Я','Дима','Костя','Ева']
+const eva=4
+const extra=id=>id===6||id===7
+function migrate(calendar){
+  const legacy=['Я','Взрослый','Ребёнок 1','Ребёнок 2']
+  if(!calendar.version){
+    calendar.names=calendar.names.map((name,i)=>name===legacy[i]?defaults[i]:name)
+    calendar.version=2
+  }
+  return calendar
+}
+let data = {version:2,names:defaults,events:[]}
 let person=0, category=0, selected=now(), editing=null
-try { data = JSON.parse(localStorage.getItem(key)) || data }
+try { data = migrate(JSON.parse(localStorage.getItem(key)) || data) }
 catch { $('info').textContent='Хранилище недоступно. Проверьте настройки браузера.' }
 function save(next){
   try { localStorage.setItem(key,JSON.stringify(next)) }
@@ -53,8 +64,12 @@ function render(){
     b.prepend(avatar)
   })
   $('filters').replaceChildren()
-  types.forEach((name,id)=>button($('filters'),name,()=>{category=id;render()},id===category?'active':''))
-  const filtered=data.events.filter(e=>(!person || !e.person || person===e.person) && (!category || category===e.category))
+  if(person!==eva && extra(category) || person===eva && category===3)category=0
+  const filters=person===eva?[0,6,7,2,4,5,1]:[0,1,2,3,4,5]
+  for(const id of filters){
+    button($('filters'),types[id],()=>{category=id;render()},id===category?'active':'')
+  }
+  const filtered=data.events.filter(e=>(!person || !e.person || person===e.person) && (!category || category===e.category || (category===3 && extra(e.category))))
   const date=asDate(selected), year=date.getFullYear(), month=date.getMonth()
   $('month').textContent=cap(format(selected,{month:'long'}))+' '+year
   $('dateTitle').textContent=cap(format(selected,{weekday:'short',day:'numeric',month:'long'}))
@@ -104,13 +119,22 @@ $('prev').onclick=()=>move(-1)
 $('next').onclick=()=>move(1)
 $('today').onclick=()=>{selected=now();render()}
 $('add').onclick=()=>openEditor()
+function setCategories(id){
+  const owner=+$('person').value
+  const options=owner===eva?[6,7,2,4,5,1]:[1,2,3,4,5]
+  // Keep old lessons unclassified until the organizer chooses a category.
+  if(owner===eva && editing?.person===eva && editing.category===3)options.push(3)
+  $('category').replaceChildren(...options.map(i=>new Option(types[i],i)))
+  $('category').value=options.includes(id)?id:owner===eva?6:3
+}
+$('person').onchange=()=>setCategories(+$('category').value)
 function openEditor(e){
   editing=e
   $('heading').textContent=e?'Изменить запись':'Новая запись'
   $('person').replaceChildren(...people().map((name,i)=>new Option(i?name:'Вся семья',i)))
-  $('category').replaceChildren(...types.slice(1).map((name,i)=>new Option(name,i+1)))
-  const values=e||{date:selected,time:'',title:'',note:'',person:person||1,category:category||5,repeat:0}
-  for(const id of ['title','person','category','date','time','note','repeat']) $(id).value=values[id]
+  const values=e||{date:selected,time:'',title:'',note:'',person:person||1,category:category||(person===eva?6:5),repeat:0}
+  for(const id of ['title','person','date','time','note','repeat']) $(id).value=values[id]
+  setCategories(values.category)
   $('series').hidden=!e?.repeat
   $('remove').hidden=!e
   $('editor').showModal()
@@ -167,7 +191,7 @@ function validBackup(obj){
       && typeof e.note==='string' && e.note.length<=250 && validDate(e.date)
       && typeof e.time==='string' && /^(?:([01]\d|2[0-3]):[0-5]\d)?$/.test(e.time)
       && [0,1,7].includes(e.repeat) && [0,1,2,3,4].includes(e.person)
-      && [1,2,3,4,5].includes(e.category) && Array.isArray(e.done) && e.done.every(validDate))
+      && ([1,2,3,4,5].includes(e.category) || (e.person===eva && extra(e.category))) && Array.isArray(e.done) && e.done.every(validDate))
 }
 $('upload').onchange=async event=>{
   const file=event.target.files[0]
@@ -177,6 +201,6 @@ $('upload').onchange=async event=>{
     const copy=JSON.parse(await file.text())
     if(!validBackup(copy))throw Error()
     if(confirm('Заменить текущий календарь данными из копии? Записей в копии — '+copy.events.length)
-      && save(copy)) $('family').close()
+      && save(migrate(copy))) $('family').close()
   }catch{alert('Не удалось прочитать копию календаря.')}
 }
