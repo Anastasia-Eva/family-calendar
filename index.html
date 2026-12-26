@@ -5,7 +5,7 @@
 <title>Наши планы</title>
 <script>window.planLink=new URLSearchParams(location.hash.slice(1)).get("plan");if(location.protocol==='https:') document.write('<script src="https://telegram.org/js/telegram-web-app.js?65"><\/script>')</script>
 <meta name="theme-color" content="#f6f5fc">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head><body>
 <main>
 <header class="between">
@@ -64,5 +64,8 @@
 <dialog id="family"><form id="familyForm">
 <div class="between"><h2>Моя семья</h2><button type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button></div>
 <p>Первое расписание — ваше.</p>
+<button type="button" class="link" id="photoPick">Загрузить фото семьи</button>
+<input type="file" id="photoFile" accept=".json,application/json" style="display:none">
+<p id="photoStatus" role="status"></p>
 <button id="shortcut" hidden type="button" class="link">Добавить на главный экран</button><div id="names"></div><button class="primary">Сохранить</button></form><div class="between"><button class="link" id="backup">Скачать копию</button><button class="link" id="restore">Загрузить копию</button></div><input hidden type="file" style="display:none" id="upload" accept=".json"><p id="info">Записи хранятся на этом устройстве. Для переноса используйте копию.</p><p>Копия содержит личные данные. Храните её в безопасном месте.</p></dialog>
-<script src="sync.js?v=4"></script><script src="app.js?v=4"></script></body></html>
+<script src="sync.js?v=5"></script><script src="app.js?v=5"></script></body></html>

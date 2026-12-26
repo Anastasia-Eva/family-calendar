@@ -89,6 +89,7 @@ async function syncNow(){
   busy=true
   try{
     const remote=await cloud.pull(state)
+    if(remote.keys.includes("family_faces"))loadPhotos()
     // An edit may have been saved while Telegram was returning its data.
     const merged=FamilySync.merge(state.records,remote.records)
     if(merged!==state.records){
@@ -226,6 +227,77 @@ $('days').addEventListener('touchend',e=>{
   swipe=null
 },{passive:true})
 
+let portraits=null,photoVersion='',photoBusy=false
+const photoCache=key+'-portraits'
+function validPhotos(p){
+  return Array.isArray(p)&&p.length===4&&p.every(v=>typeof v==='string'&&v.length<16000&&/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(v))
+}
+try{
+  const cache=JSON.parse(localStorage.getItem(photoCache))
+  if(validPhotos(cache?.photos)){portraits=cache.photos;photoVersion=cache.version}
+}catch{}
+function photoCall(db,method,...args){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error()),15000)
+    db[method](...args,(err,value)=>{
+      clearTimeout(timer)
+      if(err||value===false)reject(Error())
+      else resolve(value)
+    })
+  })
+}
+function showPhotos(photos,version){
+  if(!validPhotos(photos))throw Error()
+  localStorage.setItem(photoCache,JSON.stringify({photos,version}))
+  portraits=photos
+  photoVersion=version
+  render()
+}
+async function loadPhotos(db=tg?.CloudStorage){
+  if(photoBusy)return
+  photoBusy=true
+  try{
+    const version=await photoCall(db,'getItem','family_faces')
+    if(!version||version===photoVersion)return
+    const [tag,n]=version.split('_')
+    if(!/^[a-z0-9]+$/.test(tag)||!Number.isInteger(+n)||+n<1||+n>20)throw Error()
+    const keys=Array.from({length:+n},(_,i)=>'faces_'+tag+'_'+i)
+    const result=await photoCall(db,'getItems',keys)
+    showPhotos(JSON.parse(keys.map(k=>result[k]).join('')),version)
+    $('photoStatus').textContent='Фотографии обновлены.'
+  }catch{$('photoStatus').textContent='Не удалось получить фотографии. Повторим при синхронизации.'}
+  finally{photoBusy=false}
+}
+async function installPhotos({photos},db){
+  if(!validPhotos(photos))throw Error()
+  const tag=crypto.getRandomValues(new Uint32Array(2)).join('')
+  const parts=JSON.stringify(photos).match(/.{1,3800}/g)
+  const version=tag+'_'+parts.length
+  if(db){
+    for(let i=0;i<parts.length;i++){
+      await photoCall(db,'setItem','faces_'+tag+'_'+i,parts[i])
+    }
+    await photoCall(db,'setItem','family_faces',version)
+  }
+  showPhotos(photos,version)
+}
+$('photoPick').onclick=()=>$('photoFile').click()
+$('photoFile').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if(!file)return
+  while(photoBusy)await new Promise(r=>setTimeout(r,150))
+  photoBusy=true
+  $('photoPick').disabled=true
+  $('photoStatus').textContent='Загружаем портреты…'
+  try{
+    if(file.size>70000)throw Error()
+    await installPhotos(JSON.parse(await file.text()),cloud?tg.CloudStorage:null)
+    $('photoStatus').textContent=cloud?'Готово. Фото сохранены в вашем Telegram.':'Готово. Фото сохранены только на этом устройстве.'
+  }catch{$('photoStatus').textContent='Не удалось загрузить фото. Проверьте сеть и выберите family-photos.json.'}
+  finally{photoBusy=false;$('photoPick').disabled=false}
+}
+
 function render(){
   $('profiles').replaceChildren()
   people().forEach((name,id)=>{
@@ -233,7 +305,12 @@ function render(){
     tint(b,id)
     b.setAttribute('aria-pressed',id===person)
     const avatar=element(b,'span','','avatar')
-    avatar.innerHTML=profileArt(id)
+    if(id && portraits?.[id-1]){
+      avatar.classList.add('photo')
+      const img=element(avatar,'img','')
+      img.alt=''
+      img.src='data:image/jpeg;base64,'+portraits[id-1]
+    }else avatar.innerHTML=profileArt(id)
     tint(avatar,id)
     b.prepend(avatar)
   })

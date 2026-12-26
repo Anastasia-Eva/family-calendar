@@ -104,3 +104,6 @@ button:hover{filter:brightness(.96)}
 #sync[data-kind=warn]:before{background:#da5e29}
 header .row{max-width:calc(100% - 51px)}
 .logo{flex-shrink:0}
+
+.avatar.photo{border:2px solid var(--c);box-shadow:0 0 0 2px white}
+.avatar.photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
